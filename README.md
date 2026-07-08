@@ -4,19 +4,26 @@ A tiny Swift macro that keeps sensitive string literals — API paths, domains,
 tokens, anything you don't want showing up in `strings YourApp` — readable in
 your source, while shipping them XOR-encoded in the compiled binary.
 
+Obfuscating a string by hand means pre-computing the encoded bytes yourself
+and pasting them in — unreadable, and a pain to maintain:
+
+```swift
+let domain = Obf.x([0x25, 0x1B, 0x31, 0x23, 0x16, 0x59, 0x5A, 0x5D, 0x38,
+                     0x1F, 0x68, 0x32, 0x15, 0x0A, 0x12, 0x13, 0x39, 0x0A])
+```
+
+With `#obf`, you just write the plaintext. The compiler does the encoding
+for you, on every build:
+
 ```swift
 import ObfMacros
 
-// Before: plaintext lives in the binary as-is.
-static let domain = "https://api.example.com"
-
-// After: same readable source. The compiler encodes it; the plaintext
-// never reaches the compiled binary.
-static let domain = #obf("https://api.example.com")
+let domain = #obf("https://api.example.com")
 ```
 
 At runtime, `#obf("...")` behaves exactly like the string literal it wraps —
-it's still just a `String`. The transformation happens once, at compile time.
+it's still just a `String`. The transformation happens once, at compile time;
+the plaintext argument itself never reaches the compiled binary.
 
 ## What this is — and isn't
 
