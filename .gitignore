@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+*.xcodeproj
+.DS_Store
+# Library packages shouldn't pin resolved versions for consumers.
+Package.resolved
