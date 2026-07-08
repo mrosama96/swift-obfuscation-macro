@@ -34,7 +34,7 @@ secret, an API key) is better off not shipping in the client at all.
 Add it via Swift Package Manager:
 
 ```
-https://github.com/<your-username>/ObfMacros.git
+https://github.com/mrosama96/swift-obfuscation-macro.git
 ```
 
 Then `import ObfMacros` wherever you use `#obf(...)`.
