@@ -39,6 +39,22 @@ https://github.com/mrosama96/swift-obfuscation-macro.git
 
 Then `import ObfMacros` wherever you use `#obf(...)`.
 
+### First Build
+
+The first time you build, Xcode will show:
+
+> Macro "ObfMacrosPlugin" from package "ObfMacros" must be enabled before it
+> can be used.
+>
+> Macros with malicious code can harm your Mac or compromise your privacy.
+> Be sure you trust the source of macros before you enable them.
+
+Click **Trust & Enable**. This is Xcode's standard, mandatory one-time
+prompt for *any* Swift macro pulled in via Swift Package Manager — it isn't
+specific to this package, and it isn't optional. Every macro-based SPM
+package (including Apple's own) triggers it. If you skip it, the build fails
+with the same message every time until you enable it.
+
 ## Usage
 
 ```swift
