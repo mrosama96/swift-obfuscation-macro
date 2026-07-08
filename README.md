@@ -116,3 +116,6 @@ your project.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## LinkedIn Developer
+https://www.linkedin.com/in/osamamanasra
