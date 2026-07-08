@@ -5,6 +5,8 @@
 //
 //  Created by Osama Almanasra on 08/07/2026.
 //
+//  https://www.linkedin.com/in/osamamanasra
+//
 import PackageDescription
 import CompilerPluginSupport
 

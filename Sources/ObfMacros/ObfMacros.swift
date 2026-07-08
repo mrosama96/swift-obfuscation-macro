@@ -4,6 +4,8 @@
 //
 //  Created by Osama Almanasra on 08/07/2026.
 //
+//  https://www.linkedin.com/in/osamamanasra
+//
 
 /// Expands to an `Obf.x([...])` call whose byte array is the XOR-encoded form
 /// of `string`, computed entirely at compile time. The plaintext argument
