@@ -9,11 +9,11 @@
 
 import XCTest
 @testable import ObfMacros
+@testable import ObfMacrosPlugin
 
 final class ObfMacrosRoundTripTests: XCTestCase {
-    /// #obf encodes at compile time with whatever key was active during
-    /// *this* build (the placeholder default, since these tests don't set
-    /// OBFMACROS_KEY); Obf.x must decode back to the exact original string.
+    /// #obf encodes at compile time with a random per-call-site key;
+    /// Obf.x must decode back to the exact original string.
     func testRoundTripBasicString() {
         XCTAssertEqual(#obf("auth/refreshToken"), "auth/refreshToken")
     }
@@ -35,14 +35,38 @@ final class ObfMacrosRoundTripTests: XCTestCase {
         XCTAssertEqual(#obf("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam."), expected)
     }
 
-    /// Sanity check that the macro actually transforms the source — i.e.
-    /// this isn't secretly a no-op that just returns the literal untouched.
-    func testEncodedBytesAreNotTrivial() {
-        // "A" XORed with any non-empty key should not stay "A", unless the
-        // resolved key happens to start with the byte 0x00 (never true here).
-        XCTAssertEqual(#obf("A"), "A") // decodes correctly...
-        // ...while the underlying mechanism is exercised via Obf.x directly:
-        let encoded: [UInt8] = [0x00] // deliberately wrong/empty-key-like input
-        XCTAssertNotEqual(Obf.x(encoded), "A", "sanity: arbitrary bytes shouldn't coincidentally decode to the same literal")
+    func testDecoderRejectsMismatchedKey() {
+        XCTAssertEqual(Obf.x([0x41], []), "")
+        XCTAssertEqual(Obf.x([], []), "")
+    }
+}
+
+final class ObfEncoderTests: XCTestCase {
+    func testEncodeRoundTrips() {
+        let (data, key) = ObfEncoder.encode("https://example.com")
+        XCTAssertEqual(Obf.x(data, key), "https://example.com")
+    }
+
+    func testKeyMatchesDataLength() {
+        let (data, key) = ObfEncoder.encode("مرحباً 🌍")
+        XCTAssertEqual(data.count, Array("مرحباً 🌍".utf8).count)
+        XCTAssertEqual(key.count, data.count)
+    }
+
+    /// Each call site gets a fresh key, so the same plaintext never
+    /// produces the same bytes twice — and the data is not the plaintext.
+    func testEncodingsDifferAndHidePlaintext() {
+        let text = "the same plaintext, encoded twice over"
+        let first = ObfEncoder.encode(text)
+        let second = ObfEncoder.encode(text)
+        XCTAssertNotEqual(first.key, second.key)
+        XCTAssertNotEqual(first.data, second.data)
+        XCTAssertNotEqual(first.data, Array(text.utf8))
+    }
+
+    func testEmptyString() {
+        let (data, key) = ObfEncoder.encode("")
+        XCTAssertTrue(data.isEmpty)
+        XCTAssertTrue(key.isEmpty)
     }
 }
