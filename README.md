@@ -8,8 +8,8 @@ Obfuscating a string by hand means pre-computing the encoded bytes yourself
 and pasting them in — unreadable, and a pain to maintain:
 
 ```swift
-let domain = Obf.x([0x25, 0x1B, 0x31, 0x23, 0x16, 0x59, 0x5A, 0x5D, 0x38,
-                     0x1F, 0x68, 0x32, 0x15, 0x0A, 0x12, 0x13, 0x39, 0x0A])
+let domain = Obf.x([0x25, 0x1B, 0x31, 0x23, 0x16, 0x59, 0x5A, 0x5D, 0x38],
+                   [0x4D, 0x6F, 0x45, 0x53, 0x65, 0x63, 0x75, 0x72, 0x59])
 ```
 
 With `#obf`, you just write the plaintext. The compiler does the encoding
@@ -78,58 +78,24 @@ variables. That's intentional: the encoding happens inside the compiler, on
 the literal text, before your code even generates. It has no runtime cost
 beyond a cheap byte-XOR when the value is first read.
 
-## Setting your own key
+## Keys
 
-By default, every consumer of this package that hasn't configured anything
-gets the same placeholder key. **Set your own before shipping** — otherwise
-your obfuscation isn't doing much (see [Security model](#what-this-is--and-isnt)).
+There is nothing to configure. Every `#obf(...)` call site gets its **own
+random key**, generated fresh by the compiler plugin when the macro expands.
+There is no shared project key, so there is nothing to set, leak, or forget
+— and no common default that every consumer of this package would share.
 
-Pick whichever fits your workflow:
-
-**Option A — environment variable** (works for `swift build`/`swift test`,
-and for Xcode builds if you propagate it via an `.xcconfig`):
-
-```bash
-export OBFMACROS_KEY="something-only-your-project-uses"
-swift build
-```
-
-**Option B — a key file.** Drop a plain text file named `.obfmacros-key` in
-your project's root directory, containing just your key:
-
-```
-echo "something-only-your-project-uses" > .obfmacros-key
-```
-
-This is checked if the environment variable isn't set. It's fine to commit
-this file to your (private) repo — per the security model above, the key
-isn't a secret an attacker can't eventually reach; it just needs to not be
-*this package's own public default*.
-
-**If you set neither**, `#obf` falls back to an obvious placeholder
-(`CHANGE-ME-OBFMACROS-KEY`) — deliberately conspicuous, so it's easy to
-notice (e.g. via `strings` on your own build) if you forgot to configure a
-real key.
-
-Both `#obf(...)` call sites and the internal runtime decoder resolve the key
-the same way, so they always agree — even though encoding happens once, at
-build time, and decoding happens later, inside the shipped app, on a
-completely different machine.
-
-> **Changed your key?** Do a clean build (`swift package clean`, or ⇧⌘K in
-> Xcode) afterwards. Swift's incremental build cache doesn't know your key
-> file/env var is a build input, so a normal incremental build may not
-> re-expand macros that don't otherwise look "changed."
+Because the keys are random, the encoded bytes change from build to build;
+that's expected.
 
 ## How it works
 
-`#obf("text")` expands, at compile time, into `Obf.x([0x.., 0x.., ...])` —
-the XOR-encoded bytes of `"text"`. The plaintext argument is consumed
+`#obf("text")` expands, at compile time, into
+`Obf.x([0x.., ...], [0x.., ...])` — the XOR-encoded bytes of `"text"` and the
+random key used for that one call site. The plaintext argument is consumed
 entirely inside the compiler plugin process; it is never written into the
 generated code, so it never reaches the compiled binary. `Obf.x` (in
-`Obf.swift`) decodes it back at runtime using the same key, resolved via an
-internal macro (`_obfKey()`) at the point `Obf.swift` itself compiles for
-your project.
+`Obf.swift`) XORs the two arrays back together at runtime.
 
 ## Requirements
 

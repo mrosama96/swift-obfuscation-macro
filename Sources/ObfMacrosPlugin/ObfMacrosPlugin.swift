@@ -20,35 +20,25 @@ enum ObfMacroError: Error, CustomStringConvertible {
     }
 }
 
-/// Resolves the XOR key used by both macros below, in order:
-///   1. The `OBFMACROS_KEY` environment variable.
-///   2. A `.obfmacros-key` file in the current working directory (the
-///      package/project root for a normal `swift build`/Xcode build).
-///   3. A generic placeholder — deliberately obvious so it's clear at a
-///      glance (e.g. via `strings` on your own binary) that you haven't set
-///      your own key yet.
+/// Encodes one string literal with its own fresh random key.
 ///
-/// This same function backs both `#obf(_:)` (called throughout your app) and
-/// `_obfKey()` (called once, inside `Obf.x`). Because both macros resolve the
-/// key the *same way* during the *same build*, they always agree — even
-/// though encoding happens at compile time and decoding happens later, at
-/// runtime, inside the shipped app.
-enum ObfKeyResolver {
-    static let placeholder = "CHANGE-ME-OBFMACROS-KEY"
+/// Every `#obf` call site gets an independent key, generated at build time by the
+/// system CSPRNG and as long as the string itself (so the key never repeats inside
+/// one string). There is no project-wide key: nothing to configure, nothing that
+/// must reach the compiler plugin (which Xcode runs sandboxed, without the
+/// caller's environment or working directory), and no well-known default key
+/// that would decode every string of every app using this package.
+enum ObfEncoder {
+    static func encode(_ plaintext: String) -> (data: [UInt8], key: [UInt8]) {
+        var rng = SystemRandomNumberGenerator()
+        return encode(plaintext, using: &rng)
+    }
 
-    static func resolveBytes() -> [UInt8] {
-        if let envKey = ProcessInfo.processInfo.environment["OBFMACROS_KEY"], !envKey.isEmpty {
-            return Array(envKey.utf8)
-        }
-        let keyFile = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent(".obfmacros-key")
-        if let contents = try? String(contentsOf: keyFile, encoding: .utf8) {
-            let trimmed = contents.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return Array(trimmed.utf8)
-            }
-        }
-        return Array(placeholder.utf8)
+    static func encode<R: RandomNumberGenerator>(_ plaintext: String, using rng: inout R) -> (data: [UInt8], key: [UInt8]) {
+        let bytes = Array(plaintext.utf8)
+        let key = (0..<bytes.count).map { _ in UInt8.random(in: 0...UInt8.max, using: &rng) }
+        let data = zip(bytes, key).map { $0 ^ $1 }
+        return (data, key)
     }
 
     static func byteArrayLiteral(_ bytes: [UInt8]) -> String {
@@ -57,8 +47,8 @@ enum ObfKeyResolver {
 }
 
 /// Compiler-plugin side of `#obf`. Reads the string literal out of the
-/// syntax tree, XOR-encodes it with the resolved project key (see
-/// `ObfKeyResolver`), and emits `Obf.x([0x.., 0x.., ...])` in its place.
+/// syntax tree, XOR-encodes it with a fresh per-string key (see `ObfEncoder`),
+/// and emits `Obf.x([data], [key])` in its place.
 /// The original plaintext exists only inside the compiler process — it is
 /// never emitted into the generated code or the compiled binary.
 public struct ObfMacro: ExpressionMacro {
@@ -75,31 +65,12 @@ public struct ObfMacro: ExpressionMacro {
             throw ObfMacroError.requiresStaticStringLiteral
         }
 
-        let plaintext = segment.content.text
-        let key = ObfKeyResolver.resolveBytes()
-        let bytes = Array(plaintext.utf8).enumerated().map { i, byte in
-            byte ^ key[i % key.count]
-        }
-
-        return "Obf.x(\(raw: ObfKeyResolver.byteArrayLiteral(bytes)))"
-    }
-}
-
-/// Internal macro used only inside `Obf.x` itself. Expands to the resolved
-/// project key as a `[UInt8]` literal, computed the exact same way `#obf`
-/// resolves it — so whatever `#obf` encoded with, `Obf.x` decodes with.
-/// Not meant to be called directly from your own code.
-public struct ObfKeyMacro: ExpressionMacro {
-    public static func expansion(
-        of node: some FreestandingMacroExpansionSyntax,
-        in context: some MacroExpansionContext
-    ) throws -> ExprSyntax {
-        let key = ObfKeyResolver.resolveBytes()
-        return "\(raw: ObfKeyResolver.byteArrayLiteral(key))"
+        let encoded = ObfEncoder.encode(segment.content.text)
+        return "Obf.x(\(raw: ObfEncoder.byteArrayLiteral(encoded.data)), \(raw: ObfEncoder.byteArrayLiteral(encoded.key)))"
     }
 }
 
 @main
 struct ObfMacrosPluginEntry: CompilerPlugin {
-    let providingMacros: [Macro.Type] = [ObfMacro.self, ObfKeyMacro.self]
+    let providingMacros: [Macro.Type] = [ObfMacro.self]
 }

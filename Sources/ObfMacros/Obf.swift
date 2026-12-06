@@ -10,16 +10,16 @@
 import Foundation
 
 /// Runtime counterpart to the `#obf` macro. `ObfMacrosPlugin.ObfMacro`
-/// encodes a plaintext string into this exact byte layout at compile time;
-/// `Obf.x` decodes it back at runtime, using `_obfKey()` to resolve the same
-/// project key `#obf` used. Both macros resolve the key identically (see
-/// `ObfKeyResolver` in the plugin), so they always agree even though
-/// encoding happens at build time and decoding happens later, inside the
-/// shipped app.
+/// encodes a plaintext string at compile time into two byte arrays — the
+/// encoded data and a random key of the same length, unique to that call
+/// site — and `Obf.x` XORs them back together at runtime.
 public enum Obf {
-    public static func x(_ encrypted: [UInt8]) -> String {
-        let key = #_obfKey()
-        let bytes = encrypted.enumerated().map { i, byte in byte ^ key[i % key.count] }
-        return String(bytes: bytes, encoding: .utf8) ?? ""
+    /// Decodes a string produced by `#obf`. `key` is the per-string key the
+    /// macro generated for this call site; it has the same length as `data`.
+    /// Not meant to be called directly — use `#obf("...")`.
+    public static func x(_ data: [UInt8], _ key: [UInt8]) -> String {
+        guard !data.isEmpty, data.count == key.count else { return "" }
+        let bytes = zip(data, key).map { $0 ^ $1 }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
